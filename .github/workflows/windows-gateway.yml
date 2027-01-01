@@ -1,0 +1,27 @@
+name: Windows native gateway check
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  gateway:
+    if: github.repository == 'Gogoal-L/cockpit-tools'
+    runs-on: windows-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/host-build-cache
+        with:
+          target: windows
+      - name: Test Responses discovery and routing
+        shell: bash
+        run: |
+          cargo test --locked -p cockpit-tools --lib --             flash_responses_search_roundtrips responses_search_fallback_respects             chat_discovery_uses_client_declarations mixed_official_tools_depend_on_declared_routes             native_websocket_search provider_windows_tool_search provider_search_catalog_negotiates             --test-threads=2
+      - uses: actions/upload-artifact@v6
+        with:
+          name: isolated-responses-probe
+          path: target/debug/deps/antigravity_cockpit_tools_lib-*.exe
+          if-no-files-found: error
+          retention-days: 2
