@@ -237,6 +237,15 @@ jobs:
           cargo test --locked --package cockpit-tools --lib -- \
             wsl_service account_storage_tests interrupted_detail_delete --test-threads=2
 
+      - name: Upload isolated Windows gateway test executable
+        if: matrix.cache_target == 'windows'
+        uses: actions/upload-artifact@v6
+        with:
+          name: isolated-responses-probe
+          path: target/debug/deps/antigravity_cockpit_tools_lib-*.exe
+          if-no-files-found: error
+          retention-days: 1
+
       - name: "🧪 Test account, proxy, usage and gateway regressions"
         if: matrix.platform == 'ubuntu-22.04'
         run: |
@@ -269,6 +278,8 @@ jobs:
             automatic_closed_stopped_selection_preserves_saved_session \
             unix_default_desktop_targets_exclude_managed_instances \
             close_target_guard_rejects_pid_changes_before_signalling \
+            flash_responses_search_roundtrips responses_search_fallback_respects \
+            chat_discovery_uses_client_declarations mixed_official_tools_depend_on_declared_routes \
             generated_device_tests --test-threads=3
           cargo test --locked --manifest-path tests/reset-credit-harness/Cargo.toml
 

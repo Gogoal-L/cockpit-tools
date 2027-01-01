@@ -2016,3 +2016,32 @@ fn native_bound_quota_reserve_allows(
     quota_reserve_policy(collection, &account.id)
         .is_none_or(|reserve| quota_reserve_allows(&reserve, account))
 }
+
+#[cfg(all(test, windows))]
+#[tokio::test]
+#[ignore = "manual loopback validation with disposable storage"]
+async fn isolated_responses_probe() {
+    let root = PathBuf::from(std::env::var_os("COCKPIT_TOOLS_TEST_DATA_DIR").unwrap());
+    assert!(root.is_absolute() && root.join("isolated-probe").is_file());
+    assert_eq!(crate::modules::account::get_data_dir().unwrap(), root);
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line).unwrap();
+    let (collection, accounts): (CodexLocalAccessCollection, Vec<CodexAccount>) =
+        serde_json::from_str(&line).expect("invalid probe configuration");
+    let mut host = NativeHostBridge::for_collection(collection.clone());
+    host.profile_dir = Some(root.clone());
+    for account in accounts {
+        host.account_overrides.insert(account.id.clone(), account);
+    }
+    let options = native_api::Options {
+        shared_continuation_references: true,
+        session_identity_mapping_enabled: collection.session_identity_mapping_enabled,
+        ..Default::default()
+    };
+    let service = native_api::start_with_acp(
+        "127.0.0.1:0".parse().unwrap(), Arc::new(host), root.join("identity.sqlite"),
+        options, Some(&collection),
+    ).await.unwrap();
+    std::fs::write(root.join("listener"), service.addr.to_string()).unwrap();
+    tokio::time::sleep(Duration::from_secs(3600)).await;
+}
