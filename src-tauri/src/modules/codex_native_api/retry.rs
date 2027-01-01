@@ -152,6 +152,20 @@ fn route_rejects_client_tool_search(route: &Route) -> bool {
         && !responses_upstream_supports_search(route)
 }
 
+pub(super) fn prepare_responses_search(
+    route: &Route,
+    body: &mut Value,
+    deepseek: bool,
+) -> Result<Option<super::chatgpt_plan_tools::Context>, ServiceError> {
+    if !route_rejects_client_tool_search(route) {
+        return Ok(None);
+    }
+    prepare_fallback_search(
+        body,
+        route.client_tool_search == Some(ResponsesSearch::FunctionFallback) && !deepseek,
+    )
+}
+
 // Called only for Responses routes without negotiated native search.
 fn prepare_fallback_search(
     body: &mut Value,
@@ -430,12 +444,9 @@ async fn send_inner(
         let deepseek_summary = deepseek_responses
             && deepseek_compaction::is_summary_request(&prepared.source_headers, &prepared.source_body)?;
         if path == "responses" && prepared.route.wire_api == WireApi::Responses {
-            if route_rejects_client_tool_search(&prepared.route) {
-                prepared.plan_tools_context = prepare_fallback_search(
-                    &mut body,
-                    prepared.route.client_tool_search == Some(ResponsesSearch::FunctionFallback)
-                        && !deepseek_responses,
-                )?;
+            if !prepared.route.chatgpt_plan {
+                prepared.plan_tools_context =
+                    prepare_responses_search(&prepared.route, &mut body, deepseek_responses)?;
             }
             if deepseek_responses
                 || crate::modules::codex_protocol::is_deepseek_model(&prepared.route.model)
