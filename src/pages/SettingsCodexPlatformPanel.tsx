@@ -31,7 +31,9 @@ export function SettingsCodexPlatformPanel(
     codexOAuthAppVersion,
     codexAutoRefresh,
     codexAutoRefreshPlanTypes,
+    codexSubscriptionRefreshEnabled,
     setCodexAutoRefreshPlanTypes,
+    setCodexSubscriptionRefreshEnabled,
     codexAutoRefreshCustomMode,
     codexAutoRefreshIsPreset,
     codexAutoSwitchAccountScopeMode,
@@ -197,6 +199,24 @@ export function SettingsCodexPlatformPanel(
                 </div>
               </div>
 
+              <div className="settings-row">
+                <div className="row-label">
+                  <div className="row-title">
+                    {t('settings.general.codexSubscriptionRefresh')}
+                  </div>
+                  <div className="row-desc">
+                    {t('settings.general.codexSubscriptionRefreshDesc')}
+                  </div>
+                </div>
+                <div className="row-control">
+                  <Switch
+                    aria-label={t('settings.general.codexSubscriptionRefresh')}
+                    checked={codexSubscriptionRefreshEnabled}
+                    onChange={(e) => setCodexSubscriptionRefreshEnabled(e.target.checked)}
+                  />
+                </div>
+              </div>
+
               <CodexRefreshPlanScopeControl value={codexAutoRefreshPlanTypes} onChange={setCodexAutoRefreshPlanTypes} />
               <CodexRequestPayloadSetting />
               {renderCurrentAccountRefreshRow('codex')}
@@ -358,7 +378,7 @@ export function SettingsCodexPlatformPanel(
               <div className="settings-row">
                 <div className="row-label">
                   <div className="row-title">{t('settings.general.codexLaunchOnSwitch', '切换 Codex 时自动启动 Codex App')}</div>
-                  <div className="row-desc">{t('settings.general.codexLaunchOnSwitchDesc', '切换账号后自动启动或重启 Codex App')}</div>
+                  <div className="row-desc">{t('settings.general.codexLaunchOnSwitchDesc', '手动切换账号后自动启动或重启 Codex App；额度自动切号仅在 Codex 正在运行时自动重启，未运行时保持关闭')}</div>
                 </div>
                 <div className="row-control">
                   <Switch
@@ -466,7 +486,7 @@ export function SettingsCodexPlatformPanel(
                 <div className="settings-row">
                   <div className="row-label">
                     <div className="row-title">{t('codex.activeSwitch.enable')}</div>
-                    <div className="row-desc">{t(codexLaunchOnSwitch ? 'codex.activeSwitch.hint' : 'codex.activeSwitch.needsRestart')}</div>
+                    <div className="row-desc">{t('codex.activeSwitch.hint')}</div>
                   </div>
                   <div className="row-control">
                     <Switch

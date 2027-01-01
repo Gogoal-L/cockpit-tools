@@ -1608,6 +1608,14 @@ pub(crate) fn system_proxy_url_for_target(_target_url: &str) -> Option<String> {
     None
 }
 
+fn global_upstream_proxy_url(proxy_url: &str) -> String {
+    if proxy_url.parse::<std::net::SocketAddr>().is_ok() {
+        format!("http://{proxy_url}")
+    } else {
+        proxy_url.to_owned()
+    }
+}
+
 fn current_upstream_http_client_signature(
     upstream_proxy_url: Option<&str>,
     connect_timeout: Duration,
@@ -1627,7 +1635,9 @@ fn current_upstream_http_client_signature(
         if !proxy_url.is_empty() {
             return UpstreamHttpClientSignature {
                 proxy_source: UpstreamProxySource::Global,
-                proxy_url: Some(proxy_url.to_string()),
+                // Match the HTTP default for bare system proxy endpoints without
+                // rewriting explicit schemes or relaxing the shared URL validator.
+                proxy_url: Some(global_upstream_proxy_url(proxy_url)),
                 connect_timeout_ms,
             };
         }
@@ -1646,6 +1656,57 @@ fn current_upstream_http_client_signature(
         proxy_url: None,
         connect_timeout_ms,
     }
+}
+
+#[test]
+fn global_proxy_accepts_bare_socket_addresses() {
+    for (input, expected) in [
+        ("127.0.0.1:7890", "http://127.0.0.1:7890"),
+        ("[::1]:7890", "http://[::1]:7890"),
+        ("socks5h://localhost:7890", "socks5h://localhost:7890"),
+        ("http://localhost:7890", "http://localhost:7890"),
+        ("invalid", "invalid"),
+    ] {
+        assert_eq!(global_upstream_proxy_url(input), expected);
+    }
+}
+
+#[test]
+fn global_socket_requires_a_valid_port_and_respects_service_proxy() {
+    use crate::modules::codex_account_proxy::normalize_direct_proxy;
+    for (input, expected) in [
+        ("127.0.0.1:7890", "http"),
+        ("[::1]:7890", "http"),
+        ("socks5h://localhost:7890", "socks5h"),
+        ("https://localhost:7777", "https"),
+    ] {
+        let value = normalize_direct_proxy(&global_upstream_proxy_url(input)).unwrap();
+        assert_eq!(url::Url::parse(&value).unwrap().scheme(), expected);
+    }
+    for rejected in [
+        "127.0.0.1:0",
+        "bare.invalid:9999",
+        "[::1]:65536",
+        "",
+        "127.0.0.1:7890/file",
+    ] {
+        assert!(
+            normalize_direct_proxy(&global_upstream_proxy_url(rejected)).is_err(),
+            "unexpected success: {rejected}"
+        );
+    }
+    let signature = current_upstream_http_client_signature(
+        Some("http://localhost:8888"),
+        Duration::from_secs(4),
+    );
+    assert!(matches!(
+        signature.proxy_source,
+        UpstreamProxySource::ApiService
+    ));
+    assert!(signature
+        .proxy_url
+        .unwrap()
+        .starts_with("http://localhost:8888"));
 }
 
 fn redact_proxy_url_for_log(proxy_url: &str) -> String {
@@ -2216,6 +2277,20 @@ fn trigger_sidecar_account_refresh_in_background(collection: CodexLocalAccessCol
     });
 }
 
+async fn read_wakeup_response(response: reqwest::Response) -> Result<String, String> {
+    let status = response.status().as_u16();
+    // The transport disables automatic decompression. Stream decoding can also
+    // fail later, while reading the body. Keep the status in both cases.
+    let error = || format!("CODEX_WAKEUP_RESPONSE_DECODE (HTTP {status})");
+    let decoded = crate::modules::codex_native_api::decode_upstream_response(response)
+        .map_err(|_| error())?;
+    decoded.text().await.map_err(|_| error())
+}
+
+#[cfg(test)]
+#[path = "codex_local_access_wakeup_response_tests.rs"]
+mod wakeup_response_tests;
+
 struct CodexOfficialWakeupHttpResponse {
     account: CodexAccount,
     status: StatusCode,
@@ -2267,10 +2342,7 @@ async fn send_agent_identity_wakeup_request_with_base_urls(
         )
         .await?;
         let status = response.status();
-        let raw_body = response
-            .text()
-            .await
-            .map_err(|e| format!("读取官方直连唤醒响应失败: {}", e))?;
+        let raw_body = read_wakeup_response(response).await?;
 
         if attempt == 0 && codex_agent_identity::is_task_invalid_response(status, &raw_body) {
             expected_task_id = Some(assertion_task_id);
@@ -2416,10 +2488,7 @@ pub async fn run_official_wakeup_chat(
         .await
         .map_err(format_transport_error)?;
         let status = response.status();
-        let body_text = response
-            .text()
-            .await
-            .map_err(|e| format!("读取 API 直连唤醒响应失败: {}", e))?;
+        let body_text = read_wakeup_response(response).await?;
         (account, status, body_text)
     };
 
