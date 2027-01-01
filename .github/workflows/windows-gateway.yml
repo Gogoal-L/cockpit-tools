@@ -18,10 +18,14 @@ jobs:
       - name: Test Responses discovery and routing
         shell: bash
         run: |
-          cargo test --locked -p cockpit-tools --lib --             flash_responses_search_roundtrips responses_search_fallback_respects             chat_discovery_uses_client_declarations mixed_official_tools_depend_on_declared_routes             native_websocket_search provider_windows_tool_search provider_search_catalog_negotiates             --test-threads=2
+          cargo test --locked -p cockpit-tools --lib -- \
+            flash_responses_search_roundtrips responses_search_fallback_respects \
+            chat_discovery_uses_client_declarations mixed_official_tools_depend_on_declared_routes \
+            native_websocket_search provider_windows_tool_search provider_search_catalog_negotiates \
+            --test-threads=2
       - uses: actions/upload-artifact@v6
         with:
           name: isolated-responses-probe
-          path: target/debug/deps/antigravity_cockpit_tools_lib-*.exe
+          path: target/debug/**/antigravity_cockpit_tools_lib-*.exe
           if-no-files-found: error
           retention-days: 2
